@@ -1,124 +1,105 @@
 use std::mem::size_of;
 
-use crate::config::{
-    META_0E, META_0F, META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64,
-    META_U128, Value,
-};
+use crate::config::{META_0E, META_0F, META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
+use crate::error::SimpleDBErr;
 
-pub fn decode(data: &[u8]) -> Value {
+pub fn decode(data: &[u8]) -> Result<Value, SimpleDBErr> {
     if data.is_empty() {
-        panic!("Invalid length in <meta>");
+        return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "meta" });
     }
     let meta = data[0];
     match meta {
         META_BOOL => {
-            // bool
             if data.len() < 1 + size_of::<u8>() {
-                panic!("Invalid length in <bool>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "bool" });
             }
-            Value::Bool(data[1] != 0)
+            Ok(Value::Bool(data[1] != 0))
         }
         META_U8 => {
-            // u8
             if data.len() < 1 + size_of::<u8>() {
-                panic!("Invalid length in <u8>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u8" });
             }
-            Value::U8(data[1])
+            Ok(Value::U8(data[1]))
         }
         META_U16 => {
-            // u16
             if data.len() < 1 + size_of::<u16>() {
-                panic!("Invalid length in <u16>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u16" });
             }
-            Value::U16(u16::from_le_bytes(data[1..1 + size_of::<u16>()].try_into().unwrap()))
+            Ok(Value::U16(u16::from_le_bytes(data[1..1 + size_of::<u16>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u16" })?)))
         }
         META_U32 => {
-            // u32
             if data.len() < 1 + size_of::<u32>() {
-                panic!("Invalid length in <u32>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u32" });
             }
-            Value::U32(u32::from_le_bytes(data[1..1 + size_of::<u32>()].try_into().unwrap()))
+            Ok(Value::U32(u32::from_le_bytes(data[1..1 + size_of::<u32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u32" })?)))
         }
         META_U64 => {
-            // u64
             if data.len() < 1 + size_of::<u64>() {
-                panic!("Invalid length in <u64>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u64" });
             }
-            Value::U64(u64::from_le_bytes(data[1..1 + size_of::<u64>()].try_into().unwrap()))
+            Ok(Value::U64(u64::from_le_bytes(data[1..1 + size_of::<u64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u64" })?)))
         }
         META_U128 => {
-            // u128
             if data.len() < 1 + size_of::<u128>() {
-                panic!("Invalid length in <u128>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u128" });
             }
-            Value::U128(u128::from_le_bytes(data[1..1 + size_of::<u128>()].try_into().unwrap()))
+            Ok(Value::U128(u128::from_le_bytes(data[1..1 + size_of::<u128>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u128" })?)))
         }
         META_I8 => {
-            // i8
             if data.len() < 1 + size_of::<i8>() {
-                panic!("Invalid length in <i8>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i8" });
             }
-            Value::I8(data[1] as i8)
+            Ok(Value::I8(data[1] as i8))
         }
         META_I16 => {
-            // i16
             if data.len() < 1 + size_of::<i16>() {
-                panic!("Invalid length in <i16>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i16" });
             }
-            Value::I16(i16::from_le_bytes(data[1..1 + size_of::<i16>()].try_into().unwrap()))
+            Ok(Value::I16(i16::from_le_bytes(data[1..1 + size_of::<i16>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i16" })?)))
         }
         META_I32 => {
-            // i32
             if data.len() < 1 + size_of::<i32>() {
-                panic!("Invalid length in <i32>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i32" });
             }
-            Value::I32(i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().unwrap()))
+            Ok(Value::I32(i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i32" })?)))
         }
         META_I64 => {
-            // i64
             if data.len() < 1 + size_of::<i64>() {
-                panic!("Invalid length in <i64>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i64" });
             }
-            Value::I64(i64::from_le_bytes(data[1..1 + size_of::<i64>()].try_into().unwrap()))
+            Ok(Value::I64(i64::from_le_bytes(data[1..1 + size_of::<i64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i64" })?)))
         }
         META_I128 => {
-            // i128
             if data.len() < 1 + size_of::<i128>() {
-                panic!("Invalid length in <i128>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i128" });
             }
-            Value::I128(i128::from_le_bytes(data[1..1 + size_of::<i128>()].try_into().unwrap()))
+            Ok(Value::I128(i128::from_le_bytes(data[1..1 + size_of::<i128>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i128" })?)))
         }
         META_F32 => {
-            // f32
             if data.len() < 1 + size_of::<f32>() {
-                panic!("Invalid length in <f32>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "f32" });
             }
-            Value::F32(f32::from_le_bytes(data[1..1 + size_of::<f32>()].try_into().unwrap()))
+            Ok(Value::F32(f32::from_le_bytes(data[1..1 + size_of::<f32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "f32" })?)))
         }
         META_F64 => {
-            // f64
             if data.len() < 1 + size_of::<f64>() {
-                panic!("Invalid length in <f64>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "f64" });
             }
-            Value::F64(f64::from_le_bytes(data[1..1 + size_of::<f64>()].try_into().unwrap()))
+            Ok(Value::F64(f64::from_le_bytes(data[1..1 + size_of::<f64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "f64" })?)))
         }
         META_STRING => {
-            // string
             if data.len() < 1 + size_of::<i32>() {
-                panic!("Invalid length in <string>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" });
             }
-            let strlen = i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().unwrap());
+            let strlen = i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" })?);
             let strlen = strlen as usize;
-
             if data.len() < 1 + size_of::<i32>() + strlen {
-                panic!("data not found in <string>");
+                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" });
             }
-
-            Value::String(String::from_utf8(data[1 + size_of::<i32>()..1 + size_of::<i32>() + strlen].to_vec()).expect("Invalid UTF-8 string"))
+            let s = String::from_utf8(data[1 + size_of::<i32>()..1 + size_of::<i32>() + strlen].to_vec()).map_err(|_| SimpleDBErr::InvalidUtf8)?;
+            Ok(Value::String(s))
         }
-        META_0E | META_0F => {
-            panic!("Not implemented this data type");
-        }
-        _ => panic!("Invalid meta"),
+        META_0E | META_0F => Err(SimpleDBErr::NotImplemented("i handle")),
+        _ => Err(SimpleDBErr::InvalidMetaTag(meta)),
     }
 }

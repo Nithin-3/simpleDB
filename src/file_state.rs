@@ -1,7 +1,8 @@
 #[derive(Debug)]
 pub enum FileState {
-    Closed,
     Success(Vec<u8>),
-    Error(#[allow(dead_code)] String),
-    Unknown,
+    InvalidMeta,
+    UnknownFile,
+    META(Vec<(usize, usize, u8)>),
+    Error(String),
 }

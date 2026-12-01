@@ -1,7 +1,4 @@
-use crate::config::{
-    META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16,
-    META_U32, META_U64, META_U128, Value,
-};
+use crate::config::{META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
 
 pub fn addMeta(data: Value) -> Vec<u8> {
     match data {
