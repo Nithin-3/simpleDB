@@ -10,7 +10,7 @@ mod error;
 mod file_handle;
 
 fn main() {
-    if let Err(e) = travel("./") {
+    if let Err(e) = travel("./db") {
         match e {
             SimpleDBErr::Io(msg) => eprintln!("io: {msg}"),
             SimpleDBErr::NotFound(msg) => eprintln!("not found: {msg}"),

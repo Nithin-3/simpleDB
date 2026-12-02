@@ -1,4 +1,52 @@
-use crate::config::{META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_LIST, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
+use crate::config::*;
+use crate::error::SimpleDBErr;
+use std::fs::OpenOptions;
+use std::io::{Read, Seek, SeekFrom, Write};
+
+fn insertFile(path: &str, data: &[u8], offset: u64) -> Result<(), SimpleDBErr> {
+    const CHUNK_SIZE: usize = 8192;
+
+    let mut file = OpenOptions::new().read(true).write(true).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    let file_size = file.metadata().map_err(|e| SimpleDBErr::Io(e.to_string()))?.len();
+
+    if offset > file_size {
+        return Err(SimpleDBErr::InvalidRange { s: offset as usize, e: file_size as usize });
+    }
+
+    let insert_size = data.len() as u64;
+
+    if insert_size == 0 {
+        return Ok(());
+    }
+
+    // Extend the file to make room
+    file.set_len(file_size + insert_size).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    let mut buffer = vec![0u8; CHUNK_SIZE];
+    let mut remaining = file_size - offset;
+
+    // Move existing data backwards
+    while remaining > 0 {
+        let chunk_size = remaining.min(CHUNK_SIZE as u64) as usize;
+        let src = offset + remaining - chunk_size as u64;
+        let dst = src + insert_size;
+
+        file.seek(SeekFrom::Start(src)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.read_exact(&mut buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+        file.seek(SeekFrom::Start(dst)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.write_all(&buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+        remaining -= chunk_size as u64;
+    }
+
+    // Write inserted data
+    file.seek(SeekFrom::Start(offset)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    file.write_all(data).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    Ok(())
+}
 
 pub fn addMeta(data: Value) -> Vec<u8> {
     match data {
