@@ -1,105 +1,97 @@
 use std::mem::size_of;
 
-use crate::config::{META_LIST, META_0F, META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
+use crate::config::*;
 use crate::error::SimpleDBErr;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 
-pub fn decode(data: &[u8]) -> Result<Value, SimpleDBErr> {
-    if data.is_empty() {
-        return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "meta" });
+fn readRaw(path: &str, s: usize, e: usize) -> Result<Vec<u8>, SimpleDBErr> {
+    if e < s {
+        return Err(SimpleDBErr::InvalidRange { s, e });
     }
-    let meta = data[0];
-    match meta {
-        META_BOOL => {
-            if data.len() < 1 + size_of::<u8>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "bool" });
-            }
-            Ok(Value::Bool(data[1] != 0))
-        }
-        META_U8 => {
-            if data.len() < 1 + size_of::<u8>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u8" });
-            }
-            Ok(Value::U8(data[1]))
-        }
+
+    let mut field = File::open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    field.seek(SeekFrom::Start(s as u64)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    let mut buffer = Vec::new();
+    field.take((e - s) as u64).read_to_end(&mut buffer).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    Ok(buffer)
+}
+pub fn decode(path: &str, t: u8, s: usize) -> Result<Value, SimpleDBErr> {
+    let val = match t {
+        META_BOOL => Value::Bool(readRaw(path, s, s + size_of::<u8>())?[0] != 0),
+        META_U8 => Value::U8(readRaw(path, s, s + size_of::<u8>())?[0]),
         META_U16 => {
-            if data.len() < 1 + size_of::<u16>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u16" });
-            }
-            Ok(Value::U16(u16::from_le_bytes(data[1..1 + size_of::<u16>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u16" })?)))
+            let raw = readRaw(path, s, s + size_of::<u16>())?;
+            let len = raw.len();
+            Value::U16(u16::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "u16" })?))
         }
         META_U32 => {
-            if data.len() < 1 + size_of::<u32>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u32" });
-            }
-            Ok(Value::U32(u32::from_le_bytes(data[1..1 + size_of::<u32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u32" })?)))
+            let raw = readRaw(path, s, s + size_of::<u32>())?;
+            let len = raw.len();
+            Value::U32(u32::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "u32" })?))
         }
         META_U64 => {
-            if data.len() < 1 + size_of::<u64>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u64" });
-            }
-            Ok(Value::U64(u64::from_le_bytes(data[1..1 + size_of::<u64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u64" })?)))
+            let raw = readRaw(path, s, s + size_of::<u64>())?;
+            let len = raw.len();
+            Value::U64(u64::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "u64" })?))
         }
         META_U128 => {
-            if data.len() < 1 + size_of::<u128>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "u128" });
-            }
-            Ok(Value::U128(u128::from_le_bytes(data[1..1 + size_of::<u128>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "u128" })?)))
+            let raw = readRaw(path, s, s + size_of::<u128>())?;
+            let len = raw.len();
+            Value::U128(u128::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "u128" })?))
         }
-        META_I8 => {
-            if data.len() < 1 + size_of::<i8>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i8" });
-            }
-            Ok(Value::I8(data[1] as i8))
-        }
+        META_I8 => Value::I8(readRaw(path, s, s + size_of::<i8>())?[0] as i8),
         META_I16 => {
-            if data.len() < 1 + size_of::<i16>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i16" });
-            }
-            Ok(Value::I16(i16::from_le_bytes(data[1..1 + size_of::<i16>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i16" })?)))
+            let raw = readRaw(path, s, s + size_of::<i16>())?;
+            let len = raw.len();
+            Value::I16(i16::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "i16" })?))
         }
         META_I32 => {
-            if data.len() < 1 + size_of::<i32>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i32" });
-            }
-            Ok(Value::I32(i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i32" })?)))
+            let raw = readRaw(path, s, s + size_of::<i32>())?;
+            let len = raw.len();
+            Value::I32(i32::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "i32" })?))
         }
         META_I64 => {
-            if data.len() < 1 + size_of::<i64>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i64" });
-            }
-            Ok(Value::I64(i64::from_le_bytes(data[1..1 + size_of::<i64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i64" })?)))
+            let raw = readRaw(path, s, s + size_of::<i64>())?;
+            let len = raw.len();
+            Value::I64(i64::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "i64" })?))
         }
         META_I128 => {
-            if data.len() < 1 + size_of::<i128>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "i128" });
-            }
-            Ok(Value::I128(i128::from_le_bytes(data[1..1 + size_of::<i128>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "i128" })?)))
+            let raw = readRaw(path, s, s + size_of::<i128>())?;
+            let len = raw.len();
+            Value::I128(i128::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "i128" })?))
         }
         META_F32 => {
-            if data.len() < 1 + size_of::<f32>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "f32" });
-            }
-            Ok(Value::F32(f32::from_le_bytes(data[1..1 + size_of::<f32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "f32" })?)))
+            let raw = readRaw(path, s, s + size_of::<f32>())?;
+            let len = raw.len();
+            Value::F32(f32::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "f32" })?))
         }
         META_F64 => {
-            if data.len() < 1 + size_of::<f64>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "f64" });
-            }
-            Ok(Value::F64(f64::from_le_bytes(data[1..1 + size_of::<f64>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "f64" })?)))
+            let raw = readRaw(path, s, s + size_of::<f64>())?;
+            let len = raw.len();
+            Value::F64(f64::from_le_bytes(raw.try_into().map_err(|_| SimpleDBErr::InvalidLength { len, ctx: "f64" })?))
         }
         META_STRING => {
-            if data.len() < 1 + size_of::<i32>() {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" });
-            }
-            let strlen = i32::from_le_bytes(data[1..1 + size_of::<i32>()].try_into().map_err(|_| SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" })?);
-            let strlen = strlen as usize;
-            if data.len() < 1 + size_of::<i32>() + strlen {
-                return Err(SimpleDBErr::InvalidLength { len: data.len(), ctx: "string" });
-            }
-            let s = String::from_utf8(data[1 + size_of::<i32>()..1 + size_of::<i32>() + strlen].to_vec()).map_err(|_| SimpleDBErr::InvalidUtf8)?;
-            Ok(Value::String(s))
+            let n = size_of::<usize>();
+            let strlen = usize::from_le_bytes(readRaw(path, s, s + n)?.try_into().map_err(|_| SimpleDBErr::InvalidLength { len: 0, ctx: "string" })?);
+            let raw = readRaw(path, s + n, s + n + strlen)?;
+            Value::String(String::from_utf8(raw).map_err(|_| SimpleDBErr::InvalidUtf8)?)
         }
-        META_LIST | META_0F => Err(SimpleDBErr::NotImplemented("this meta won't decode any data")),
-        _ => Err(SimpleDBErr::InvalidMetaTag(meta)),
-    }
+        META_LIST => {
+            let len_bytes = readRaw(path, s, s + size_of::<usize>())?;
+            let n = usize::from_le_bytes(len_bytes.try_into().map_err(|_| SimpleDBErr::NotFound("list length is not readable".to_string()))?);
+            let mut list: Vec<Value> = Vec::new();
+            for _ in 0..n {
+                let tag_bytes = readRaw(path, s + size_of::<usize>(), s + size_of::<usize>() + 1)?;
+                list.push(decode(path, tag_bytes[0], s + size_of::<usize>() + 1)?);
+            }
+
+            Value::List(list)
+        }
+        META_0F => return Err(SimpleDBErr::NotImplemented("yet")),
+        _ => return Err(SimpleDBErr::InvalidMetaTag(t)),
+    };
+    Ok(val)
 }
