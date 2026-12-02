@@ -1,3 +1,4 @@
+use crate::config::Value;
 use crate::decoder::decode;
 use crate::error::SimpleDBErr;
 use std::fs::{metadata, read, read_dir, read_link, symlink_metadata};
@@ -40,7 +41,19 @@ pub fn travel(path: &str) -> Result<(), SimpleDBErr> {
         let met = getMeta(path)?;
         for (t, s) in met {
             let val = decode(path, t, s)?;
-            print!("{:?}", val);
+            match &val {
+                Value::List(items) => {
+                    print!("[");
+                    for (i, item) in items.iter().enumerate() {
+                        if i > 0 {
+                            print!(", ");
+                        }
+                        print!("{:?}", item); // or recursively format
+                    }
+                    println!("]");
+                }
+                other => println!("{:?}", other),
+            }
         }
     } else if field_meta.is_dir() {
         print!("\ndir -> {}\n", path);
