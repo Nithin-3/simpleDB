@@ -1,4 +1,3 @@
-#[derive(Debug)]
 pub enum SimpleDBErr {
     Io(String),
     NotFound(String),

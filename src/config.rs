@@ -14,7 +14,7 @@ pub const META_I128: u8 = 0x0A;
 pub const META_F32: u8 = 0x0B;
 pub const META_F64: u8 = 0x0C;
 pub const META_STRING: u8 = 0x0D;
-pub const META_0E: u8 = 0x0E;
+pub const META_LIST: u8 = 0x0E;
 pub const META_0F: u8 = 0x0F;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,4 +33,5 @@ pub enum Value {
     F32(f32),
     F64(f64),
     String(String),
+    List(Vec<Value>),
 }

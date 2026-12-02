@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use crate::config::{META_0E, META_0F, META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
+use crate::config::{META_LIST, META_0F, META_BOOL, META_F32, META_F64, META_I8, META_I16, META_I32, META_I64, META_I128, META_STRING, META_U8, META_U16, META_U32, META_U64, META_U128, Value};
 use crate::error::SimpleDBErr;
 
 pub fn decode(data: &[u8]) -> Result<Value, SimpleDBErr> {
@@ -99,7 +99,7 @@ pub fn decode(data: &[u8]) -> Result<Value, SimpleDBErr> {
             let s = String::from_utf8(data[1 + size_of::<i32>()..1 + size_of::<i32>() + strlen].to_vec()).map_err(|_| SimpleDBErr::InvalidUtf8)?;
             Ok(Value::String(s))
         }
-        META_0E | META_0F => Err(SimpleDBErr::NotImplemented("i handle")),
+        META_LIST | META_0F => Err(SimpleDBErr::NotImplemented("this meta won't decode any data")),
         _ => Err(SimpleDBErr::InvalidMetaTag(meta)),
     }
 }

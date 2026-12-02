@@ -1,10 +1,26 @@
 #![allow(non_snake_case)]
 
+use crate::error::SimpleDBErr;
+use crate::file_handle::travel;
+
 mod config;
 mod decoder;
 mod encode;
 mod error;
 mod file_handle;
-mod file_state;
 
-fn main() {}
+fn main() {
+    if let Err(e) = travel("./") {
+        match e {
+            SimpleDBErr::Io(msg) => eprintln!("io: {msg}"),
+            SimpleDBErr::NotFound(msg) => eprintln!("not found: {msg}"),
+            SimpleDBErr::InvalidFileType(msg) => eprintln!("invalid file type: {msg}"),
+            SimpleDBErr::InvalidMeta(msg) => eprintln!("invalid meta: {msg}"),
+            SimpleDBErr::InvalidRange { s, e } => eprintln!("invalid range: {s}..{e}"),
+            SimpleDBErr::InvalidLength { len, ctx } => eprintln!("invalid length: {len} in {ctx}"),
+            SimpleDBErr::InvalidUtf8 => eprintln!("invalid utf8"),
+            SimpleDBErr::InvalidMetaTag(tag) => eprintln!("invalid meta tag: {tag:#04x}"),
+            SimpleDBErr::NotImplemented(what) => eprintln!("not implemented: {what}"),
+        }
+    }
+}
