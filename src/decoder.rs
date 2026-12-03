@@ -2,22 +2,7 @@ use std::mem::size_of;
 
 use crate::config::*;
 use crate::error::SimpleDBErr;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-
-fn readRaw(path: &str, s: usize, e: usize) -> Result<Vec<u8>, SimpleDBErr> {
-    if e < s {
-        return Err(SimpleDBErr::InvalidRange { s, e });
-    }
-
-    let mut field = File::open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    field.seek(SeekFrom::Start(s as u64)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-
-    let mut buffer = Vec::new();
-    field.take((e - s) as u64).read_to_end(&mut buffer).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-
-    Ok(buffer)
-}
+use crate::fileRead::readRaw;
 
 fn payloadLen(val: &Value) -> usize {
     match val {
