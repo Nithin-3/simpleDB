@@ -1,4 +1,3 @@
-use crate::config::Value;
 use crate::decoder::decode;
 use crate::error::SimpleDBErr;
 use std::fs::{metadata, read, read_dir, read_link, symlink_metadata};
@@ -31,32 +30,20 @@ pub fn travel(path: &str) -> Result<(), SimpleDBErr> {
     let field_meta = symlink_metadata(path).map_err(|e| SimpleDBErr::Io(format!("{path}: {e}")))?;
 
     if field_meta.is_symlink() {
-        print!("\nsymlink -> {}\n", path);
+        print!("\nsymlink -> {}", path);
         let target = read_link(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         let target = if target.is_relative() { std::path::Path::new(path).parent().unwrap_or_else(|| std::path::Path::new("")).join(target) } else { target };
         let target = target.to_str().ok_or_else(|| SimpleDBErr::Io("invalid path".to_string()))?;
         travel(target)?;
     } else if field_meta.is_file() {
-        print!("\nfile -> {}\n", path);
+        print!("\nfile -> {}", path);
         let met = getMeta(path)?;
         for (t, s) in met {
             let val = decode(path, t, s)?;
-            match &val {
-                Value::List(items) => {
-                    print!("[");
-                    for (i, item) in items.iter().enumerate() {
-                        if i > 0 {
-                            print!(", ");
-                        }
-                        print!("{:?}", item); // or recursively format
-                    }
-                    println!("]");
-                }
-                other => println!("{:?}", other),
-            }
+            print!("\n{:?}", val);
         }
     } else if field_meta.is_dir() {
-        print!("\ndir -> {}\n", path);
+        print!("\ndir -> {}", path);
         let entries = read_dir(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         for entry in entries {
             let entry = entry.map_err(|e| SimpleDBErr::Io(e.to_string()))?;

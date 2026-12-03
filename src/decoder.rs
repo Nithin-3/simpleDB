@@ -18,6 +18,22 @@ fn readRaw(path: &str, s: usize, e: usize) -> Result<Vec<u8>, SimpleDBErr> {
 
     Ok(buffer)
 }
+
+fn payloadLen(val: &Value) -> usize {
+    match val {
+        Value::Bool(_) | Value::U8(_) | Value::I8(_) => size_of::<u8>(),
+        Value::U16(_) | Value::I16(_) => size_of::<u16>(),
+        Value::U32(_) | Value::I32(_) | Value::F32(_) => size_of::<u32>(),
+        Value::U64(_) | Value::I64(_) | Value::F64(_) => size_of::<u64>(),
+        Value::U128(_) | Value::I128(_) => size_of::<u128>(),
+        Value::String(s) => size_of::<usize>() + s.len(),
+        Value::List(items) => {
+            let nbytes = size_of::<usize>();
+            let inner: usize = items.iter().map(|i| 1 + payloadLen(i)).sum();
+            nbytes + inner
+        }
+    }
+}
 pub fn decode(path: &str, t: u8, s: usize) -> Result<Value, SimpleDBErr> {
     let val = match t {
         META_BOOL => Value::Bool(readRaw(path, s, s + size_of::<u8>())?[0] != 0),
@@ -83,9 +99,13 @@ pub fn decode(path: &str, t: u8, s: usize) -> Result<Value, SimpleDBErr> {
             let len_bytes = readRaw(path, s, s + size_of::<usize>())?;
             let n = usize::from_le_bytes(len_bytes.try_into().map_err(|_| SimpleDBErr::NotFound("list length is not readable".to_string()))?);
             let mut list: Vec<Value> = Vec::new();
+            let mut cursor = s + size_of::<usize>();
             for _ in 0..n {
-                let tag_bytes = readRaw(path, s + size_of::<usize>(), s + size_of::<usize>() + 1)?;
-                list.push(decode(path, tag_bytes[0], s + size_of::<usize>() + 1)?);
+                let t = readRaw(path, cursor, cursor + 1)?[0];
+                cursor += 1;
+                let val = decode(path, t, cursor)?;
+                cursor += payloadLen(&val);
+                list.push(val);
             }
 
             Value::List(list)

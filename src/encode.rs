@@ -92,22 +92,64 @@ fn getData(data: Value) -> Vec<u8> {
         }
         Value::List(items) => {
             let mut inner = Vec::new();
+            let mut c: usize = 0;
             for item in items {
                 inner.push(getMeta(&item));
                 inner.extend(getData(item));
+                c += 1;
             }
             let mut out = Vec::new();
-            out.extend_from_slice(&(inner.len()).to_le_bytes());
+            out.extend_from_slice(&c.to_le_bytes());
             out.extend_from_slice(&inner);
             out
         }
     }
 }
 
-pub fn append(path: &str, data: &Value) -> Result<(), SimpleDBErr> {
-    if !Path::new(path).exists() || !Path::new(&format!("{path}.met")).exists() {
-        return Err(SimpleDBErr::NotFound("field not found".to_string()));
+#[derive(Debug)]
+pub enum PathKind {
+    File,
+    Dir,
+}
+
+fn isExist(path: &str) -> Result<PathKind, SimpleDBErr> {
+    let p = Path::new(path);
+    let meta_path = format!("{path}.met");
+    let mp = Path::new(&meta_path);
+
+    if p.exists() {
+        if p.is_dir() {
+            return Ok(PathKind::Dir);
+        }
+        if p.is_file() {
+            if !mp.exists() {
+                OpenOptions::new().create(true).write(true).truncate(false).open(&meta_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+            }
+            return Ok(PathKind::File);
+        }
+        return Err(SimpleDBErr::InvalidFileType(format!("unknown path type: {path}")));
     }
+
+    if let Some(parent) = p.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    }
+    OpenOptions::new().create(true).write(true).truncate(false).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    OpenOptions::new().create(true).write(true).truncate(false).open(&meta_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    Ok(PathKind::File)
+}
+
+const META_SIZE: usize = size_of::<u8>() + size_of::<usize>();
+pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr> {
+    match isExist(path)? {
+        PathKind::File => {}
+        PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot append to dir: {path}"))),
+    }
+
+    let metaPath = &format!("{path}.met");
+    let metaLen = metadata(metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
 
     let t = getMeta(data);
     let s = metadata(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
@@ -116,9 +158,19 @@ pub fn append(path: &str, data: &Value) -> Result<(), SimpleDBErr> {
     let mut file = OpenOptions::new().append(true).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
     file.write_all(&raw).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-    let mut meta_file = OpenOptions::new().append(true).open(format!("{path}.met")).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    meta_file.write_all(&[t]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    meta_file.write_all(&s.to_le_bytes()).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    let maxInd = metaLen / META_SIZE;
+
+    let index: usize = if index < 0 {
+        let i = maxInd as isize + 1 + index; // -1 => count (append at end)
+        if i < 0 { 0usize } else { i as usize }
+    } else {
+        (index as usize).min(maxInd)
+    };
+
+    let mut meta_bytes = vec![t];
+    meta_bytes.extend_from_slice(&s.to_le_bytes());
+
+    insertFile(metaPath, &meta_bytes, (index * META_SIZE) as u64)?;
 
     Ok(())
 }
