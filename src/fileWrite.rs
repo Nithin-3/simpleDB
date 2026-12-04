@@ -87,13 +87,14 @@ fn isExist(path: &str) -> Result<PathKind, SimpleDBErr> {
 
 const META_SIZE: usize = size_of::<u8>() + size_of::<usize>();
 pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr> {
+    let metaPath = &format!("{path}.met");
     let _lock = FileLock::exclusive(path)?;
+    let _lockmeta = FileLock::exclusive(metaPath)?;
     match isExist(path)? {
         PathKind::File => {}
         PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot append to dir: {path}"))),
     }
 
-    let metaPath = &format!("{path}.met");
     let metaLen = metadata(metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
 
     let t = getMeta(data);
