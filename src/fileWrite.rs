@@ -1,6 +1,7 @@
 use crate::config::Value;
 use crate::encode::{getData, getMeta};
 use crate::error::SimpleDBErr;
+use crate::file_handle::FileLock;
 use std::fs::{metadata, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::mem::size_of;
@@ -50,7 +51,6 @@ fn insertFile(path: &str, data: &[u8], offset: u64) -> Result<(), SimpleDBErr> {
     Ok(())
 }
 
-#[derive(Debug)]
 pub enum PathKind {
     File,
     Dir,
@@ -87,7 +87,7 @@ fn isExist(path: &str) -> Result<PathKind, SimpleDBErr> {
 
 const META_SIZE: usize = size_of::<u8>() + size_of::<usize>();
 pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr> {
-    // TODO: lock file path.lok
+    let _lock = FileLock::exclusive(path)?;
     match isExist(path)? {
         PathKind::File => {}
         PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot append to dir: {path}"))),
@@ -117,6 +117,5 @@ pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr>
 
     insertFile(metaPath, &meta_bytes, (index * META_SIZE) as u64)?;
 
-    // TODO: unlock file path.lok
     Ok(())
 }

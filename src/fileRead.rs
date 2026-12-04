@@ -1,4 +1,5 @@
 use crate::error::SimpleDBErr;
+use crate::file_handle::FileLock;
 use std::fs::{metadata, read, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::mem::size_of;
@@ -6,7 +7,7 @@ use std::mem::size_of;
 const META_CHUNK_SIZE: usize = size_of::<u8>() + size_of::<usize>();
 
 pub fn getMeta(path: &str) -> Result<Vec<(u8, usize)>, SimpleDBErr> {
-    // TODO: lock file path.lok
+    let _lock = FileLock::shared(path)?;
     let meta_path = format!("{path}.met");
     let meta = metadata(&meta_path).map_err(|e| SimpleDBErr::NotFound(e.to_string()))?;
     if !meta.is_file() {
@@ -24,12 +25,11 @@ pub fn getMeta(path: &str) -> Result<Vec<(u8, usize)>, SimpleDBErr> {
         let s = usize::from_le_bytes(chunk[1..].try_into().map_err(|_| SimpleDBErr::InvalidMeta("invalid meta chunk".to_string()))?);
         meta_info.push((t, s));
     }
-    // TODO: unlock file path.lok
     Ok(meta_info)
 }
 
 pub fn readRaw(path: &str, s: usize, e: usize) -> Result<Vec<u8>, SimpleDBErr> {
-    // TODO: lock file path.lok
+    let _lock = FileLock::shared(path)?;
     if e < s {
         return Err(SimpleDBErr::InvalidRange { s, e });
     }
@@ -40,6 +40,5 @@ pub fn readRaw(path: &str, s: usize, e: usize) -> Result<Vec<u8>, SimpleDBErr> {
     let mut buffer = Vec::new();
     field.take((e - s) as u64).read_to_end(&mut buffer).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-    // TODO: unlock file path.lok
     Ok(buffer)
 }

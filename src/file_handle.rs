@@ -1,7 +1,32 @@
 use crate::decoder::decode;
 use crate::error::SimpleDBErr;
 use crate::fileRead::getMeta;
-use std::fs::{read_dir, read_link, symlink_metadata};
+use fs2::FileExt;
+use std::fs::{OpenOptions, read_dir, read_link, symlink_metadata};
+
+pub struct FileLock(std::fs::File);
+
+impl FileLock {
+    pub fn exclusive(path: &str) -> Result<Self, SimpleDBErr> {
+        let lock_path = format!("{path}.lok");
+        let file = OpenOptions::new().create(true).read(true).write(true).truncate(false).open(&lock_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.lock_exclusive().map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        Ok(Self(file))
+    }
+
+    pub fn shared(path: &str) -> Result<Self, SimpleDBErr> {
+        let lock_path = format!("{path}.lok");
+        let file = OpenOptions::new().create(true).read(true).write(true).truncate(false).open(&lock_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.lock_shared().map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 pub fn travel(path: &str) -> Result<(), SimpleDBErr> {
     let field_meta = symlink_metadata(path).map_err(|e| SimpleDBErr::Io(format!("{path}: {e}")))?;
