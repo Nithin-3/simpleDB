@@ -139,14 +139,39 @@ pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr>
     Ok(())
 }
 
-pub fn delField(path: &str, index: isize) -> Result<Value, SimpleDBErr> {
+pub fn delField(path: &str, index: Option<isize>) -> Result<Option<Value>, SimpleDBErr> {
     let _lock = FileLock::exclusive(path)?;
-    match isExist(path)? {
-        PathKind::File => {}
-        PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot delete from dir: {path}"))),
+    let metaPath = format!("{path}.met");
+
+    if !std::path::Path::new(path).exists() {
+        if index.is_some() {
+            return Err(SimpleDBErr::NotFound(format!("field not found: {path}")));
+        }
+        return Ok(None);
     }
 
-    let metaPath = format!("{path}.met");
+    let fieldMeta = std::fs::symlink_metadata(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    if fieldMeta.is_dir() {
+        if index.is_some() {
+            return Err(SimpleDBErr::InvalidFileType(format!("cannot delete index from dir: {path}")));
+        }
+        std::fs::remove_dir_all(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        let _ = std::fs::remove_file(&metaPath);
+        return Ok(None);
+    }
+
+    if !fieldMeta.is_file() {
+        return Err(SimpleDBErr::InvalidFileType(format!("unknown path type: {path}")));
+    }
+
+    let Some(index) = index else {
+        std::fs::remove_file(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        if std::path::Path::new(&metaPath).exists() {
+            std::fs::remove_file(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        }
+        return Ok(None);
+    };
+
     let metaLen = metadata(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
     let maxInd = metaLen / META_SIZE;
     if maxInd == 0 {
@@ -174,48 +199,21 @@ pub fn delField(path: &str, index: isize) -> Result<Value, SimpleDBErr> {
     let mut metaFile = OpenOptions::new().write(true).truncate(true).open(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
     metaFile.write_all(&newMeta).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-    Ok(data)
+    Ok(Some(data))
 }
 
 pub fn updateField(path: &str, data: &Value, index: isize) -> Result<Value, SimpleDBErr> {
-    let val = delField(path, index)?;
+    let val = delField(path, Some(index))?.ok_or_else(|| SimpleDBErr::NotFound(format!("field not found: {path}")))?;
     append(path, data, index)?;
     Ok(val)
 }
 
-// #[warn(dead_code, unused_variables, unknown_lints)]
-// fn addInList(path: &str, data: &Value, lstInd: usize, valInd: isize) -> Result<(), SimpleDBErr> {
-//     let metaPath = &format!("{path}.met");
-//     let _lock = FileLock::exclusive(path)?;
-//     let _lockmeta = FileLock::exclusive(metaPath)?;
-//     match isExist(path)? {
-//         PathKind::File => {}
-//         PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot append to dir: {path}"))),
-//     }
-//
-//     let metaLen = metadata(metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
-//
-//     let t = getMeta(data);
-//     let lstInd = lstInd.min(metaLen / META_SIZE);
-//     let meta = readRaw(metaPath, META_SIZE * lstInd, META_SIZE * (lstInd + 1))?;
-//
-//     if meta[0] != META_LIST {
-//         return Err(SimpleDBErr::InvalidMeta("invalid index list not found".to_string()));
-//     }
-//     let offset = usize::from_le_bytes(meta[1..].try_into().map_err(|_| SimpleDBErr::InvalidMeta("invalid meta offset".to_string()))?);
-//     let list = decode(path, meta[0], offset)?;
-//
-//     let maxInd = match &list {
-//         Value::List(items) => items.len(),
-//         _ => return Err(SimpleDBErr::InvalidMeta("invalid index list not found".to_string())),
-//     };
-//
-//     let valInd: usize = if valInd < 0 {
-//         let i = maxInd as isize + 1 + valInd; // -1 => append at end
-//         if i < 0 { 0usize } else { i as usize }
-//     } else {
-//         (valInd as usize).min(maxInd)
-//     };
-//
-//     Ok(())
-// }
+pub fn connect(path: &str, linkTo: &str) -> Result<(), SimpleDBErr> {
+    if let Some(parent) = std::path::Path::new(path).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    }
+    std::os::unix::fs::symlink(linkTo, path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    Ok(())
+}
