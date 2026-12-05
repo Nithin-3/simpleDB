@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub const META_SIZE: usize = size_of::<u8>() + size_of::<usize>();
 pub const META_BOOL: u8 = 0x00;
 pub const META_U8: u8 = 0x01;
 pub const META_U16: u8 = 0x02;

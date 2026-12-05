@@ -1,49 +1,47 @@
-use crate::config::Value;
-// use crate::decoder::decode;
+use crate::config::{META_SIZE, Value};
+use crate::decoder::{decode, payloadLen};
 use crate::encode::{getData, getMeta};
 use crate::error::SimpleDBErr;
-use crate::file_handle::FileLock;
-// use crate::fileRead::readRaw;
-use std::fs::{OpenOptions, metadata};
+use crate::file_handle::{FileLock, PathKind, isExist};
+use crate::fileRead::readRaw;
+use std::fs::{OpenOptions, metadata, read};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::mem::size_of;
-use std::path::Path;
 
 const CHUNK_SIZE: usize = 8192;
 fn insertFile(path: &str, data: &[u8], offset: u64) -> Result<(), SimpleDBErr> {
     let mut file = OpenOptions::new().read(true).write(true).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-    let file_size = file.metadata().map_err(|e| SimpleDBErr::Io(e.to_string()))?.len();
+    let fileSize = file.metadata().map_err(|e| SimpleDBErr::Io(e.to_string()))?.len();
 
-    if offset > file_size {
-        return Err(SimpleDBErr::InvalidRange { s: offset as usize, e: file_size as usize });
+    if offset > fileSize {
+        return Err(SimpleDBErr::InvalidRange { s: offset as usize, e: fileSize as usize });
     }
 
-    let insert_size = data.len() as u64;
+    let insertSize = data.len() as u64;
 
-    if insert_size == 0 {
+    if insertSize == 0 {
         return Ok(());
     }
 
     // Extend the file to make room
-    file.set_len(file_size + insert_size).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    file.set_len(fileSize + insertSize).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
     let mut buffer = vec![0u8; CHUNK_SIZE];
-    let mut remaining = file_size - offset;
+    let mut remaining = fileSize - offset;
 
     // Move existing data backwards
     while remaining > 0 {
-        let chunk_size = remaining.min(CHUNK_SIZE as u64) as usize;
-        let src = offset + remaining - chunk_size as u64;
-        let dst = src + insert_size;
+        let chunkSize = remaining.min(CHUNK_SIZE as u64) as usize;
+        let src = offset + remaining - chunkSize as u64;
+        let dst = src + insertSize;
 
         file.seek(SeekFrom::Start(src)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-        file.read_exact(&mut buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.read_exact(&mut buffer[..chunkSize]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
         file.seek(SeekFrom::Start(dst)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-        file.write_all(&buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.write_all(&buffer[..chunkSize]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-        remaining -= chunk_size as u64;
+        remaining -= chunkSize as u64;
     }
 
     // Write inserted data
@@ -53,7 +51,7 @@ fn insertFile(path: &str, data: &[u8], offset: u64) -> Result<(), SimpleDBErr> {
     Ok(())
 }
 
-fn delMeta(meta: &[u8], s: usize, delSize: usize) -> Result<Vec<u8>, SimpleDBErr> {
+fn fixMeta(meta: &[u8], s: usize, delSize: usize) -> Result<Vec<u8>, SimpleDBErr> {
     if meta.len() < META_SIZE {
         return Ok(Vec::new());
     }
@@ -61,85 +59,52 @@ fn delMeta(meta: &[u8], s: usize, delSize: usize) -> Result<Vec<u8>, SimpleDBErr
     let mut offset = usize::from_le_bytes(meta[1..META_SIZE].try_into().map_err(|_| SimpleDBErr::InvalidMeta("invalid meta offset".to_string()))?);
     if offset > s {
         offset -= delSize;
+    } else if offset == s {
+        return fixMeta(&meta[META_SIZE..], s, delSize);
     }
 
     let mut out = Vec::with_capacity(meta.len());
     out.push(meta[0]);
     out.extend_from_slice(&offset.to_le_bytes());
-    out.extend_from_slice(&delMeta(&meta[META_SIZE..], s, delSize)?);
+    out.extend_from_slice(&fixMeta(&meta[META_SIZE..], s, delSize)?);
     Ok(out)
 }
 
 fn delfile(path: &str, s: u64, e: u64) -> Result<u64, SimpleDBErr> {
     let mut file = OpenOptions::new().read(true).write(true).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-    let file_size = file.metadata().map_err(|e| SimpleDBErr::Io(e.to_string()))?.len();
-    let e = e.min(file_size);
+    let fileSize = file.metadata().map_err(|e| SimpleDBErr::Io(e.to_string()))?.len();
+    let e = e.min(fileSize);
 
     if e < s {
         return Err(SimpleDBErr::InvalidRange { s: s as usize, e: e as usize });
     }
 
-    let delete_size = e - s;
-    if delete_size == 0 {
-        return Ok(delete_size);
+    let deleteSize = e - s;
+    if deleteSize == 0 {
+        return Ok(deleteSize);
     }
 
     let mut buffer = vec![0u8; CHUNK_SIZE];
     let mut pos = e;
 
     // Move tail forward (left) into the deleted gap.
-    while pos < file_size {
-        let chunk_size = ((file_size - pos).min(CHUNK_SIZE as u64)) as usize;
+    while pos < fileSize {
+        let chunkSize = ((fileSize - pos).min(CHUNK_SIZE as u64)) as usize;
 
         file.seek(SeekFrom::Start(pos)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-        file.read_exact(&mut buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.read_exact(&mut buffer[..chunkSize]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-        file.seek(SeekFrom::Start(pos - delete_size)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-        file.write_all(&buffer[..chunk_size]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.seek(SeekFrom::Start(pos - deleteSize)).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        file.write_all(&buffer[..chunkSize]).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
 
-        pos += chunk_size as u64;
+        pos += chunkSize as u64;
     }
 
-    file.set_len(file_size - delete_size).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    Ok(delete_size)
+    file.set_len(fileSize - deleteSize).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    Ok(deleteSize)
 }
 
-pub enum PathKind {
-    File,
-    Dir,
-}
-
-fn isExist(path: &str) -> Result<PathKind, SimpleDBErr> {
-    let p = Path::new(path);
-    let meta_path = format!("{path}.met");
-    let mp = Path::new(&meta_path);
-
-    if p.exists() {
-        if p.is_dir() {
-            return Ok(PathKind::Dir);
-        }
-        if p.is_file() {
-            if !mp.exists() {
-                OpenOptions::new().create(true).write(true).truncate(false).open(&meta_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-            }
-            return Ok(PathKind::File);
-        }
-        return Err(SimpleDBErr::InvalidFileType(format!("unknown path type: {path}")));
-    }
-
-    if let Some(parent) = p.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    }
-    OpenOptions::new().create(true).write(true).truncate(false).open(path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-    OpenOptions::new().create(true).write(true).truncate(false).open(&meta_path).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
-
-    Ok(PathKind::File)
-}
-
-const META_SIZE: usize = size_of::<u8>() + size_of::<usize>();
 pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr> {
     let _lock = FileLock::exclusive(path)?;
     match isExist(path)? {
@@ -166,13 +131,58 @@ pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr>
         (index as usize).min(maxInd)
     };
 
-    let mut meta_bytes = vec![t];
-    meta_bytes.extend_from_slice(&s.to_le_bytes());
+    let mut metaBytes = vec![t];
+    metaBytes.extend_from_slice(&s.to_le_bytes());
 
-    insertFile(metaPath, &meta_bytes, (index * META_SIZE) as u64)?;
+    insertFile(metaPath, &metaBytes, (index * META_SIZE) as u64)?;
 
     Ok(())
 }
+
+pub fn delField(path: &str, index: isize) -> Result<Value, SimpleDBErr> {
+    let _lock = FileLock::exclusive(path)?;
+    match isExist(path)? {
+        PathKind::File => {}
+        PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot delete from dir: {path}"))),
+    }
+
+    let metaPath = format!("{path}.met");
+    let metaLen = metadata(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?.len() as usize;
+    let maxInd = metaLen / META_SIZE;
+    if maxInd == 0 {
+        return Err(SimpleDBErr::InvalidRange { s: 0, e: 0 });
+    }
+
+    let index: usize = if index < 0 {
+        let i = maxInd as isize + index; // -1 => last element
+        if i < 0 { 0usize } else { i as usize }
+    } else {
+        (index as usize).min(maxInd - 1)
+    };
+
+    let s = index * META_SIZE;
+    let meta = readRaw(&metaPath, s, s + META_SIZE)?;
+    let t = meta[0];
+    let s = usize::from_le_bytes(meta[1..META_SIZE].try_into().map_err(|_| SimpleDBErr::InvalidMeta("invalid meta chunk".to_string()))?);
+    let data = decode(path, t, s)?;
+    let delSize = payloadLen(&data);
+
+    delfile(path, s as u64, (s + delSize) as u64)?;
+
+    let metaBytes = read(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    let newMeta = fixMeta(&metaBytes, s, delSize)?;
+    let mut metaFile = OpenOptions::new().write(true).truncate(true).open(&metaPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+    metaFile.write_all(&newMeta).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+
+    Ok(data)
+}
+
+pub fn updateField(path: &str, data: &Value, index: isize) -> Result<Value, SimpleDBErr> {
+    let val = delField(path, index)?;
+    append(path, data, index)?;
+    Ok(val)
+}
+
 // #[warn(dead_code, unused_variables, unknown_lints)]
 // fn addInList(path: &str, data: &Value, lstInd: usize, valInd: isize) -> Result<(), SimpleDBErr> {
 //     let metaPath = &format!("{path}.met");

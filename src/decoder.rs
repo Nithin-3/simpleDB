@@ -4,7 +4,7 @@ use crate::config::*;
 use crate::error::SimpleDBErr;
 use crate::fileRead::readRaw;
 
-fn payloadLen(val: &Value) -> usize {
+pub fn payloadLen(val: &Value) -> usize {
     match val {
         Value::Bool(_) | Value::U8(_) | Value::I8(_) => size_of::<u8>(),
         Value::U16(_) | Value::I16(_) => size_of::<u16>(),
@@ -13,9 +13,9 @@ fn payloadLen(val: &Value) -> usize {
         Value::U128(_) | Value::I128(_) => size_of::<u128>(),
         Value::String(s) => size_of::<usize>() + s.len(),
         Value::List(items) => {
-            let nbytes = size_of::<usize>();
+            let nBytes = size_of::<usize>();
             let inner: usize = items.iter().map(|i| 1 + payloadLen(i)).sum();
-            nbytes + inner
+            nBytes + inner
         }
     }
 }
@@ -81,8 +81,8 @@ pub fn decode(path: &str, t: u8, s: usize) -> Result<Value, SimpleDBErr> {
             Value::String(String::from_utf8(raw).map_err(|_| SimpleDBErr::InvalidUtf8)?)
         }
         META_LIST => {
-            let len_bytes = readRaw(path, s, s + size_of::<usize>())?;
-            let n = usize::from_le_bytes(len_bytes.try_into().map_err(|_| SimpleDBErr::NotFound("list length is not readable".to_string()))?);
+            let lenBytes = readRaw(path, s, s + size_of::<usize>())?;
+            let n = usize::from_le_bytes(lenBytes.try_into().map_err(|_| SimpleDBErr::NotFound("list length is not readable".to_string()))?);
             let mut list: Vec<Value> = Vec::new();
             let mut cursor = s + size_of::<usize>();
             for _ in 0..n {
