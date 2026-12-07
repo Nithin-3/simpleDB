@@ -141,8 +141,7 @@ pub fn append(path: &str, data: &Value, index: isize) -> Result<(), SimpleDBErr>
 
 pub fn delField(path: &str, index: Option<isize>) -> Result<Option<Value>, SimpleDBErr> {
     let _lock = FileLock::exclusive(path)?;
-    let metaPath = format!("{path}.met");
-
+    let metaPath = format!("{path}.met"); // TODO: delete .lok
     if !std::path::Path::new(path).exists() {
         if index.is_some() {
             return Err(SimpleDBErr::NotFound(format!("field not found: {path}")));
@@ -186,10 +185,10 @@ pub fn delField(path: &str, index: Option<isize>) -> Result<Option<Value>, Simpl
     };
 
     let s = index * META_SIZE;
-    let meta = readRaw(&metaPath, s, s + META_SIZE)?;
+    let meta = readRaw(&metaPath, s, s + META_SIZE, &_lock)?;
     let t = meta[0];
     let s = usize::from_le_bytes(meta[1..META_SIZE].try_into().map_err(|_| SimpleDBErr::InvalidMeta("invalid meta chunk".to_string()))?);
-    let data = decode(path, t, s)?;
+    let data = decode(path, t, s, &_lock)?;
     let delSize = payloadLen(&data);
 
     delfile(path, s as u64, (s + delSize) as u64)?;

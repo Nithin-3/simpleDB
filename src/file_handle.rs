@@ -1,6 +1,5 @@
-use crate::decoder::decode;
 use crate::error::SimpleDBErr;
-use crate::fileRead::getMeta;
+use crate::fileRead::readIdx;
 use fs2::FileExt;
 use std::fs::{OpenOptions, read_dir, read_link, symlink_metadata};
 use std::path::Path;
@@ -10,6 +9,12 @@ pub struct FileLock(std::fs::File);
 impl FileLock {
     pub fn exclusive(path: &str) -> Result<Self, SimpleDBErr> {
         let lockPath = format!("{path}.lok");
+        if let Some(parent) = Path::new(&lockPath).parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.exists()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        }
         let file = OpenOptions::new().create(true).read(true).write(true).truncate(false).open(&lockPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         file.lock_exclusive().map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         Ok(Self(file))
@@ -17,6 +22,12 @@ impl FileLock {
 
     pub fn shared(path: &str) -> Result<Self, SimpleDBErr> {
         let lockPath = format!("{path}.lok");
+        if let Some(parent) = Path::new(&lockPath).parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.exists()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
+        }
         let file = OpenOptions::new().create(true).read(true).write(true).truncate(false).open(&lockPath).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         file.lock_shared().map_err(|e| SimpleDBErr::Io(e.to_string()))?;
         Ok(Self(file))
@@ -54,6 +65,7 @@ pub fn isExist(path: &str) -> Result<PathKind, SimpleDBErr> {
 
     if let Some(parent) = p.parent()
         && !parent.as_os_str().is_empty()
+        && !parent.exists()
     {
         std::fs::create_dir_all(parent).map_err(|e| SimpleDBErr::Io(e.to_string()))?;
     }
@@ -74,10 +86,11 @@ pub fn travel(path: &str) -> Result<(), SimpleDBErr> {
         travel(target)?;
     } else if fieldMeta.is_file() {
         print!("\nfile -> {}", path);
-        let met = getMeta(path)?;
-        for (t, s) in met {
-            let val = decode(path, t, s)?;
-            print!("\n{:?}", val);
+        let _lock = FileLock::shared(path)?;
+        let mut idx = 0;
+        while let Ok(v) = readIdx(path, idx, &_lock) {
+            println!("\n{:?}", v);
+            idx += 1;
         }
     } else if fieldMeta.is_dir() {
         print!("\ndir -> {}", path);
@@ -86,7 +99,7 @@ pub fn travel(path: &str) -> Result<(), SimpleDBErr> {
             let entry = entry.map_err(|e| SimpleDBErr::Io(e.to_string()))?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name == "." || name == ".." || name.ends_with(".met") {
+            if name == "." || name == ".." || name.ends_with(".met") || name.ends_with(".lok") {
                 continue;
             }
             let child = entry.path();
