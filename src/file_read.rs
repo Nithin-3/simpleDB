@@ -1,11 +1,11 @@
 use crate::config::{META_SIZE, Value};
 use crate::decoder::decode;
 use crate::error::SimpleDBErr;
-use crate::file_handle::{FileLock, PathKind, isExist};
+use crate::file_handle::{FileLock, PathKind, ensure_path};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
-pub fn readRaw(path: &str, s: usize, e: usize, _lock: &FileLock) -> Result<Vec<u8>, SimpleDBErr> {
+pub fn read_raw(path: &str, s: usize, e: usize, _lock: &FileLock) -> Result<Vec<u8>, SimpleDBErr> {
     if e < s {
         return Err(SimpleDBErr::InvalidRange { s, e });
     }
@@ -19,15 +19,17 @@ pub fn readRaw(path: &str, s: usize, e: usize, _lock: &FileLock) -> Result<Vec<u
     Ok(buffer)
 }
 
-pub fn readIdx(path: &str, index: usize, lock: &FileLock) -> Result<Value, SimpleDBErr> {
-    match isExist(path)? {
+pub fn read_idx(path: &str, index: usize, lock: &FileLock) -> Result<Value, SimpleDBErr> {
+    match ensure_path(path)? {
         PathKind::File => {}
-        PathKind::Dir => return Err(SimpleDBErr::InvalidFileType(format!("cannot read from dir: {path}"))),
+        PathKind::Dir => {
+            return Err(SimpleDBErr::InvalidFileType(format!("cannot read from dir: {path}")));
+        }
     }
 
-    let metaPath = format!("{path}.met");
+    let meta_path = format!("{path}.met");
     let s = index * META_SIZE;
-    let meta = readRaw(&metaPath, s, s + META_SIZE, lock)?;
+    let meta = read_raw(&meta_path, s, s + META_SIZE, lock)?;
     if meta.is_empty() {
         return Err(SimpleDBErr::InvalidLength { len: 0, ctx: "end reached" });
     }

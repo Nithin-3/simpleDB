@@ -1,6 +1,6 @@
 use crate::config::*;
 
-pub fn getMeta(data: &Value) -> u8 {
+pub fn get_meta(data: &Value) -> u8 {
     match data {
         Value::Bool(_) => META_BOOL,
         Value::U8(_) => META_U8,
@@ -20,7 +20,7 @@ pub fn getMeta(data: &Value) -> u8 {
     }
 }
 
-pub fn getData(data: Value) -> Vec<u8> {
+pub fn get_data(data: Value) -> Vec<u8> {
     match data {
         Value::Bool(v) => vec![v as u8],
         Value::U8(v) => vec![v],
@@ -46,8 +46,8 @@ pub fn getData(data: Value) -> Vec<u8> {
             let mut inner = Vec::new();
             let mut c: usize = 0;
             for item in items {
-                inner.push(getMeta(&item));
-                inner.extend(getData(item));
+                inner.push(get_meta(&item));
+                inner.extend(get_data(item));
                 c += 1;
             }
             let mut out = Vec::new();
