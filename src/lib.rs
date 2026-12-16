@@ -11,3 +11,5 @@ pub use error::SimpleDBErr;
 pub use file_handle::{FileLock, PathKind, ensure_path, travel};
 pub use file_read::{read_idx, read_raw};
 pub use file_write::{append, connect, delete_field, update_field};
+
+pub fn query() {}
